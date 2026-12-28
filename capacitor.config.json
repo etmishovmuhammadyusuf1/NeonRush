@@ -1,0 +1,8 @@
+{
+  "appId": "com.nightdelivery.game",
+  "appName": "Night Delivery",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
