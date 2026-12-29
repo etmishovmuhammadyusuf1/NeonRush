@@ -23,28 +23,29 @@ jobs:
           npx cap add android || true
           npx cap copy android
       - name: Apply Neon Rush name, AdMob ID and icon
+        env:
+          ADMOB_APP_ID: "ca-app-pub-8293464826015128~2704463922"
         run: |
-          python3 -c '
-          import pathlib, re, shutil
+          python3 - <<'EOF'
+          import os, pathlib, re, shutil
 
-          # 1. App name in strings.xml
+          app_id = os.environ["ADMOB_APP_ID"]
+
           strings = pathlib.Path("android/app/src/main/res/values/strings.xml")
           if strings.exists():
               txt = strings.read_text(encoding="utf-8")
-              txt = re.sub(r"<string name=\"app_name\">.*?</string>", "<string name=\"app_name\">Neon Rush</string>", txt)
-              txt = re.sub(r"<string name=\"title_activity_main\">.*?</string>", "<string name=\"title_activity_main\">Neon Rush</string>", txt)
+              txt = re.sub(r'<string name="app_name">.*?</string>', '<string name="app_name">Neon Rush</string>', txt)
+              txt = re.sub(r'<string name="title_activity_main">.*?</string>', '<string name="title_activity_main">Neon Rush</string>', txt)
               strings.write_text(txt, encoding="utf-8")
 
-          # 2. AdMob APPLICATION_ID in AndroidManifest.xml
           manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml")
           if manifest.exists():
               txt = manifest.read_text(encoding="utf-8")
-              meta = \'<meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-8293464826015128~2704463922\" />\'
+              meta = f'<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{app_id}" />'
               if "com.google.android.gms.ads.APPLICATION_ID" not in txt:
                   txt = txt.replace("</application>", "    " + meta + "\n  </application>")
               manifest.write_text(txt, encoding="utf-8")
 
-          # 3. Copy icon from assets/icon.png into mipmap folders if present
           icon_src = pathlib.Path("assets/icon.png")
           if icon_src.exists():
               for folder in ["mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi"]:
@@ -52,7 +53,7 @@ jobs:
                   dst_dir.mkdir(parents=True, exist_ok=True)
                   for fname in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
                       shutil.copy2(icon_src, dst_dir / fname)
-          '
+          EOF
       - name: Build Debug APK
         run: |
           chmod +x android/gradlew
@@ -60,4 +61,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: neon-rush-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/app-debug
+          .apk
