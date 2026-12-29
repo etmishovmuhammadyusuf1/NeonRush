@@ -25,10 +25,47 @@ jobs:
           cp index.html www/index.html
           npx cap add android || npx cap copy android
           npx cap copy android
-      - name: Set landscape orientation
+      - name: Force landscape in AndroidManifest and MainActivity
         run: |
-          sed -i 's/android:screenOrientation="[^"]*"//g' android/app/src/main/AndroidManifest.xml
-          sed -i 's/<activity /<activity android:screenOrientation="landscape" /' android/app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          import pathlib, re
+
+          manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          manifest = manifest_path.read_text(encoding="utf-8")
+          manifest = re.sub(r'\s*android:screenOrientation="[^"]*"', "", manifest)
+          manifest = re.sub(
+              r'<activity(\s+[^>]*?android:name="[^"]*MainActivity[^"]*")',
+              r'<activity android:screenOrientation="sensorLandscape"\1',
+              manifest,
+              count=1,
+              flags=re.S,
+          )
+          if 'android:screenOrientation="sensorLandscape"' not in manifest:
+              manifest = manifest.replace(
+                  "<activity",
+                  '<activity android:screenOrientation="sensorLandscape"',
+                  1,
+              )
+          manifest_path.write_text(manifest, encoding="utf-8")
+
+          main_java = pathlib.Path("android/app/src/main/java/com/nightdelivery/game/MainActivity.java")
+          if main_java.exists():
+              src = main_java.read_text(encoding="utf-8")
+              if "SCREEN_ORIENTATION_SENSOR_LANDSCAPE" not in src:
+                  if "import android.os.Bundle;" in src:
+                      src = src.replace(
+                          "import android.os.Bundle;",
+                          "import android.content.pm.ActivityInfo;\nimport android.os.Bundle;",
+                          1,
+                      )
+                  src = re.sub(
+                      r'(super\.onCreate\(savedInstanceState\);)',
+                      r'\1\n    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);',
+                      src,
+                      count=1,
+                  )
+                  main_java.write_text(src, encoding="utf-8")
+          PY
       - name: Build Debug APK
         working-directory: android
         run: |
@@ -38,5 +75,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: night-delivery-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          
+          path: android/app/build/outputs/apk/debug/app-debug
+          .apk
