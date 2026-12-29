@@ -1,0 +1,14 @@
+{
+  "appId": "com.neonrush.game",
+  "appName": "Neon Rush",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "AdMob": {
+      "androidAppId": "ca-app-pub-8293464826015128~2704463922",
+      "initializeForTesting": false
+    }
+  }
+}
