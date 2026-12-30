@@ -75,6 +75,7 @@ jobs:
             echo "ERROR: KEYSTORE_BASE64 secret is empty!"
             exit 1
           fi
+          mkdir -p android/app
           echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > android/app/neon-release.jks
 
       - name: Build Signed APK & AAB
@@ -84,8 +85,9 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x android/gradlew
+          KEYSTORE_PATH="$(pwd)/android/app/neon-release.jks"
           ./android/gradlew -p android assembleRelease bundleRelease \
-            -Pandroid.injected.signing.store.file=neon-release.jks \
+            -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
@@ -96,5 +98,5 @@ jobs:
           name: neon-rush-release-apk-aab
           path: |
             android/app/build/outputs/apk/release/app-release.apk
-            android/app/build/outputs/bundle/release/ap
-            p-release.aab
+            android/app/build/outputs/bundle/release/a
+            pp-release.aab
