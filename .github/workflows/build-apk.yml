@@ -34,6 +34,7 @@ jobs:
           set -e
           mkdir -p www
           cp index.html www/index.html
+          if [ -d assets ]; then cp -R assets www/assets; fi
 
       - name: Add Android platform and sync
         run: |
@@ -49,12 +50,17 @@ jobs:
           sed -i 's|<string name="app_name">.*</string>|<string name="app_name">Neon Rush</string>|' "$FILE"
           sed -i 's|<string name="title_activity_main">.*</string>|<string name="title_activity_main">Neon Rush</string>|' "$FILE"
 
-      - name: Ensure AdMob App ID
+      - name: Ensure correct Neon Rush AdMob App ID
         run: |
+          set -e
           FILE="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q 'com.google.android.gms.ads.APPLICATION_ID' "$FILE"; then
-            sed -i 's|</application>|    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-8293464826015128~2704463922" />\n</application>|' "$FILE"
+          APP_ID="ca-app-pub-8293464826015128~9393104700"
+          if grep -q 'com.google.android.gms.ads.APPLICATION_ID' "$FILE"; then
+            sed -i -E "s|(android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\")[^\"]*(\")|\1${APP_ID}\2|" "$FILE"
+          else
+            sed -i "s|</application>|    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"${APP_ID}\" />\n</application>|" "$FILE"
           fi
+          grep -q "$APP_ID" "$FILE"
 
       - name: Copy App Icon if exists
         run: |
@@ -83,7 +89,6 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-
           for VAR in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!VAR:-}" ]; then
               echo "ERROR: $VAR is empty!"
@@ -93,16 +98,13 @@ jobs:
 
           mkdir -p android/app
           umask 077
-
           echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > android/app/neon-release.jks
-
           if [ ! -s android/app/neon-release.jks ]; then
             echo "ERROR: Keystore file is empty!"
             exit 1
           fi
 
           echo "Keystore file created."
-
           keytool -list \
             -storetype PKCS12 \
             -keystore android/app/neon-release.jks \
@@ -110,7 +112,6 @@ jobs:
             -alias "$ANDROID_KEY_ALIAS"
 
           echo "Checking private key password..."
-
           keytool -certreq \
             -storetype PKCS12 \
             -alias "$ANDROID_KEY_ALIAS" \
@@ -118,7 +119,6 @@ jobs:
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
             -keypass "$ANDROID_KEY_PASSWORD" \
             -file /tmp/neon-test.csr
-
           rm -f /tmp/neon-test.csr
           echo "Keystore verification successful!"
 
@@ -129,10 +129,8 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-
           chmod +x android/gradlew
           KEYSTORE_PATH="$(pwd)/android/app/neon-release.jks"
-
           ./android/gradlew -p android \
             assembleRelease bundleRelease \
             --no-daemon \
@@ -140,19 +138,15 @@ jobs:
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
-
           echo "BUILD SUCCESSFUL!"
 
       - name: Verify APK and AAB
         run: |
           set -e
-
           APK="android/app/build/outputs/apk/release/app-release.apk"
           AAB="android/app/build/outputs/bundle/release/app-release.aab"
-
           test -s "$APK" || { echo "ERROR: APK not found!"; exit 1; }
           test -s "$AAB" || { echo "ERROR: AAB not found!"; exit 1; }
-
           echo "Both files created successfully!"
           ls -lh "$APK" "$AAB"
 
