@@ -7,7 +7,7 @@
   },
   "plugins": {
     "AdMob": {
-      "androidAppId": "ca-app-pub-8293464826015128~2704463922",
+      "androidAppId": "ca-app-pub-8293464826015128~9393104700",
       "initializeForTesting": false
     }
   }
