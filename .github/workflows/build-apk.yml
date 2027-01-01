@@ -1,4 +1,3 @@
-
 name: Build Signed APK & AAB
 
 'on':
@@ -65,11 +64,16 @@ jobs:
       - name: Copy App Icon if exists
         run: |
           if [ -f assets/icon.png ]; then
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
             for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
               mkdir -p "android/app/src/main/res/$d"
               cp assets/icon.png "android/app/src/main/res/$d/ic_launcher.png"
               cp assets/icon.png "android/app/src/main/res/$d/ic_launcher_round.png"
+              cp assets/icon.png "android/app/src/main/res/$d/ic_launcher_foreground.png"
             done
+            echo "App icon updated successfully!"
+          else
+            echo "WARNING: assets/icon.png not found!"
           fi
 
       - name: Auto increment version
