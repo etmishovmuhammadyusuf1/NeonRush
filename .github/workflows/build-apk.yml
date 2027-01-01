@@ -1,3 +1,4 @@
+
 name: Build Signed APK & AAB
 
 'on':
@@ -33,7 +34,9 @@ jobs:
           set -e
           mkdir -p www
           cp index.html www/index.html
-          if [ -d assets ]; then cp -R assets www/assets; fi
+          if [ -d assets ]; then
+            cp -R assets www/assets
+          fi
 
       - name: Add Android platform and sync
         run: |
@@ -54,35 +57,106 @@ jobs:
           set -e
           FILE="android/app/src/main/AndroidManifest.xml"
           APP_ID="ca-app-pub-8293464826015128~9393104700"
+
           if grep -q 'com.google.android.gms.ads.APPLICATION_ID' "$FILE"; then
             sed -i -E "s|(android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\")[^\"]*(\")|\1${APP_ID}\2|" "$FILE"
           else
             sed -i "s|</application>|    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"${APP_ID}\" />\n</application>|" "$FILE"
           fi
+
           grep -q "$APP_ID" "$FILE"
 
-      - name: Copy App Icon if exists
+      # NEW ADAPTIVE ICON SYSTEM
+      - name: Generate Android Adaptive Icons
         run: |
-          if [ -f assets/icon.png ]; then
-            rm -rf android/app/src/main/res/mipmap-anydpi-v26
-            for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
-              mkdir -p "android/app/src/main/res/$d"
-              cp assets/icon.png "android/app/src/main/res/$d/ic_launcher.png"
-              cp assets/icon.png "android/app/src/main/res/$d/ic_launcher_round.png"
-              cp assets/icon.png "android/app/src/main/res/$d/ic_launcher_foreground.png"
-            done
-            echo "App icon updated successfully!"
-          else
-            echo "WARNING: assets/icon.png not found!"
-          fi
+          set -euo pipefail
+
+          RES="android/app/src/main/res"
+
+          test -f assets/icon.png
+          test -f assets/icon-foreground.png
+          test -f assets/icon-background.png
+
+          python3 -m pip install --user pillow
+
+          cat > /tmp/make_icons.py <<'PY'
+          from PIL import Image
+          from pathlib import Path
+
+          res = Path("android/app/src/main/res")
+
+          icon = Image.open("assets/icon.png").convert("RGBA")
+          fg = Image.open("assets/icon-foreground.png").convert("RGBA")
+          bg = Image.open("assets/icon-background.png").convert("RGBA")
+
+          densities = {
+              "mdpi": 48,
+              "hdpi": 72,
+              "xhdpi": 96,
+              "xxhdpi": 144,
+              "xxxhdpi": 192
+          }
+
+          adaptive = {
+              "mdpi": 108,
+              "hdpi": 162,
+              "xhdpi": 216,
+              "xxhdpi": 324,
+              "xxxhdpi": 432
+          }
+
+          for density, size in densities.items():
+              folder = res / f"mipmap-{density}"
+              folder.mkdir(parents=True, exist_ok=True)
+
+              resized = icon.resize(
+                  (size, size),
+                  Image.Resampling.LANCZOS
+              )
+
+              resized.save(folder / "ic_launcher.png")
+              resized.save(folder / "ic_launcher_round.png")
+
+              s = adaptive[density]
+
+              fg.resize(
+                  (s, s),
+                  Image.Resampling.LANCZOS
+              ).save(folder / "ic_launcher_foreground.png")
+
+              bg.resize(
+                  (s, s),
+                  Image.Resampling.LANCZOS
+              ).save(folder / "ic_launcher_background.png")
+
+          print("All launcher icon sizes generated successfully!")
+          PY
+
+          python3 /tmp/make_icons.py
+
+          mkdir -p "$RES/mipmap-anydpi-v26"
+
+          for name in ic_launcher ic_launcher_round; do
+            cat > "$RES/mipmap-anydpi-v26/${name}.xml" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@mipmap/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          XML
+          done
+
+          echo "Neon Rush Adaptive Icons generated successfully!"
 
       - name: Auto increment version
         run: |
           FILE="android/app/build.gradle"
           VERSION_CODE=${{ github.run_number }}
           VERSION_NAME="1.0.${{ github.run_number }}"
+
           sed -i -E "s/versionCode [0-9]+/versionCode ${VERSION_CODE}/" "$FILE"
           sed -i -E "s/versionName \"[^\"]+\"/versionName \"${VERSION_NAME}\"/" "$FILE"
+
           echo "Version: $VERSION_NAME"
 
       - name: Decode and Verify Keystore
@@ -93,6 +167,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+
           for VAR in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!VAR:-}" ]; then
               echo "ERROR: $VAR is empty!"
@@ -102,13 +177,16 @@ jobs:
 
           mkdir -p android/app
           umask 077
+
           echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > android/app/neon-release.jks
+
           if [ ! -s android/app/neon-release.jks ]; then
             echo "ERROR: Keystore file is empty!"
             exit 1
           fi
 
           echo "Keystore file created."
+
           keytool -list \
             -storetype PKCS12 \
             -keystore android/app/neon-release.jks \
@@ -116,6 +194,7 @@ jobs:
             -alias "$ANDROID_KEY_ALIAS"
 
           echo "Checking private key password..."
+
           keytool -certreq \
             -storetype PKCS12 \
             -alias "$ANDROID_KEY_ALIAS" \
@@ -123,7 +202,9 @@ jobs:
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
             -keypass "$ANDROID_KEY_PASSWORD" \
             -file /tmp/neon-test.csr
+
           rm -f /tmp/neon-test.csr
+
           echo "Keystore verification successful!"
 
       - name: Build Signed APK and AAB
@@ -133,8 +214,11 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+
           chmod +x android/gradlew
+
           KEYSTORE_PATH="$(pwd)/android/app/neon-release.jks"
+
           ./android/gradlew -p android \
             assembleRelease bundleRelease \
             --no-daemon \
@@ -142,15 +226,26 @@ jobs:
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+
           echo "BUILD SUCCESSFUL!"
 
       - name: Verify APK and AAB
         run: |
           set -e
+
           APK="android/app/build/outputs/apk/release/app-release.apk"
           AAB="android/app/build/outputs/bundle/release/app-release.aab"
-          test -s "$APK" || { echo "ERROR: APK not found!"; exit 1; }
-          test -s "$AAB" || { echo "ERROR: AAB not found!"; exit 1; }
+
+          test -s "$APK" || {
+            echo "ERROR: APK not found!"
+            exit 1
+          }
+
+          test -s "$AAB" || {
+            echo "ERROR: AAB not found!"
+            exit 1
+          }
+
           echo "Both files created successfully!"
           ls -lh "$APK" "$AAB"
 
